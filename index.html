@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>時態時空大冒險 - Tense Time Adventurer</title>
+    <!-- Tailwind CSS for vibrant styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for playful text -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Quicksand', 'Noto Sans TC', sans-serif;
+            background: radial-gradient(circle, #1e1b4b 0%, #0f172a 100%);
+            overflow-x: hidden;
+        }
+        .font-game {
+            font-family: 'Fredoka One', 'Noto Sans TC', sans-serif;
+        }
+        /* Shake animation for wrong answers */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+        .shake-anim {
+            animation: shake 0.3s ease-in-out;
+        }
+        /* Bounce animation for success */
+        @keyframes bounce-custom {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+        .bounce-anim {
+            animation: bounce-custom 0.6s ease-in-out;
+        }
+        /* Progress line background */
+        .map-line {
+            background: repeating-linear-gradient(
+                90deg,
+                #f59e0b,
+                #f59e0b 10px,
+                #3b82f6 10px,
+                #3b82f6 20px
+            );
+        }
+    </style>
+</head>
+<body class="text-white min-h-screen flex flex-col justify-between">
+
+    <!-- SOUND HELPER & GAME STATE -->
+    <script>
+        // Web Audio API Synth for playful retro sound effects
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.12);
+            } else if (type === 'correct') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+                osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); // E5
+                osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2); // G5
+                osc.frequency.setValueAtTime(1046.50, audioCtx.currentTime + 0.3); // C6
+                gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(90, audioCtx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.35);
+            } else if (type === 'victory') {
+                // Happy fanfare
+                const notes = [261.63, 329.63, 392.00, 523.25, 392.00, 523.25, 659.25];
+                notes.forEach((freq, idx) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.type = 'triangle';
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.frequency.setValueAtTime(freq, audioCtx.currentTime + idx * 0.12);
+                    g.gain.setValueAtTime(0.15, audioCtx.currentTime + idx * 0.12);
+                    g.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + idx * 0.12 + 0.25);
+                    o.start(audioCtx.currentTime + idx * 0.12);
+                    o.stop(audioCtx.currentTime + idx * 0.12 + 0.25);
+                });
+            } else if (type === 'gameover') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(110, audioCtx.currentTime + 0.8);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.8);
+            }
+        }
+    </script>
+
+    <!-- HEADER / NAVIGATION -->
+    <header class="p-4 bg-slate-900/60 backdrop-blur-md border-b-2 border-indigo-500/30 flex items-center justify-between sticky top-0 z-50">
+        <div class="flex items-center space-x-3 cursor-pointer" onclick="goHome()">
+            <div class="bg-gradient-to-tr from-amber-400 to-pink-500 p-2 rounded-xl shadow-lg transform hover:rotate-12 transition">
+                <!-- Cute Robot/Time Icon -->
+                <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="font-game text-xl tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-pink-400">時態時空大冒險</h1>
+                <p class="text-xs text-slate-400 font-bold hidden sm:block">Tense Time Adventurer (HK S2 English)</p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-4">
+            <!-- Cheat Sheet Toggle Button -->
+            <button onclick="toggleCheatSheet()" class="bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-bold py-2 px-3 sm:px-4 rounded-xl border-b-4 border-indigo-800 transition active:border-b-0 active:translate-y-1 shadow-lg flex items-center space-x-1">
+                <span>💡 時態傳送秘笈</span>
+            </button>
+            
+            <!-- Home button -->
+            <button id="nav-home" onclick="goHome()" class="hidden bg-slate-700 hover:bg-slate-600 p-2.5 rounded-xl transition">
+                <svg class="w-5 h-5 text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN PLAY AREA -->
+    <main class="flex-grow flex flex-col items-center justify-center p-4 max-w-4xl w-full mx-auto">
+        
+        <!-- ================= START SCREEN ================= -->
+        <section id="screen-start" class="w-full text-center py-8 px-4 flex flex-col items-center">
+            <!-- Cute Character illustration using inline SVG -->
+            <div class="mb-6 bounce-anim">
+                <svg class="w-32 h-32 mx-auto filter drop-shadow-[0_0_15px_rgba(245,158,11,0.5)]" viewBox="0 0 100 100">
+                    <!-- Robot Body -->
+                    <rect x="25" y="30" width="50" height="50" rx="15" fill="#3b82f6" stroke="#1d4ed8" stroke-width="3" />
+                    <!-- Eyes -->
+                    <circle cx="40" cy="50" r="7" fill="#67e8f9" />
+                    <circle cx="40" cy="50" r="3" fill="#0284c7" />
+                    <circle cx="60" cy="50" r="7" fill="#67e8f9" />
+                    <circle cx="60" cy="50" r="3" fill="#0284c7" />
+                    <!-- Antenna -->
+                    <line x1="50" y1="30" x2="50" y2="15" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" />
+                    <circle cx="50" cy="12" r="6" fill="#ef4444" />
+                    <!-- Smile -->
+                    <path d="M 40 65 Q 50 75 60 65" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+                    <!-- Cheeks -->
+                    <circle cx="33" cy="58" r="3" fill="#f43f5e" />
+                    <circle cx="67" cy="58" r="3" fill="#f43f5e" />
+                </svg>
+            </div>
+
+            <h2 class="text-4xl sm:text-5xl font-game font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-pink-400 to-indigo-300 mb-4 drop-shadow">
+                時態時空大冒險！
+            </h2>
+            <p class="text-base sm:text-lg text-slate-300 max-w-lg mb-8 leading-relaxed font-semibold">
+                呀！「時態核心」發生了大爆炸，時空產生混亂！<br>
+                一齊幫助機器人 <span class="text-amber-300 font-black">Tense-Bot</span> 通過 5 個時空關卡，修復故障的句子，拯救地球啦！
+            </p>
+
+            <button onclick="startGame()" class="bg-gradient-to-r from-green-400 to-emerald-600 text-slate-900 font-game text-2xl px-12 py-5 rounded-3xl border-b-8 border-emerald-800 shadow-[0_10px_25px_rgba(16,185,129,0.4)] transition hover:brightness-110 active:border-b-0 active:translate-y-2 transform hover:scale-105">
+                立即出發！ START 🚀
+            </button>
+
+            <!-- Mini Cheat Sheet Teaser -->
+            <div class="mt-12 bg-slate-800/80 border border-slate-700 p-4 rounded-2xl max-w-md text-left text-sm">
+                <span class="bg-amber-500 text-slate-900 font-bold px-2 py-0.5 rounded text-xs">今次挑戰四大時態：</span>
+                <div class="grid grid-cols-2 gap-2 mt-2 text-slate-300 font-semibold">
+                    <div class="flex items-center space-x-1">🟢 Simple Present</div>
+                    <div class="flex items-center space-x-1">🔵 Present Continuous</div>
+                    <div class="flex items-center space-x-1">🟣 Simple Past</div>
+                    <div class="flex items-center space-x-1">🟡 Present Perfect</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= LEVEL SELECTOR (MAP) ================= -->
+        <section id="screen-map" class="hidden w-full py-4">
+            <h3 class="text-center text-2xl font-game text-amber-300 mb-8">選擇你的探險關卡！ Choose a Level</h3>
+            
+            <!-- Map Grid -->
+            <div class="relative max-w-xl mx-auto flex flex-col space-y-6 sm:space-y-10 px-4">
+                
+                <!-- Connector Line for layout (decor) -->
+                <div class="absolute left-1/2 top-4 bottom-4 w-2 map-line -translate-x-1/2 opacity-30 rounded hidden sm:block"></div>
+
+                <!-- Level Node 1 -->
+                <div id="node-1" class="flex flex-col sm:flex-row items-center sm:justify-between bg-slate-800/80 p-4 rounded-2xl border-2 border-indigo-500/30 shadow-lg relative">
+                    <div class="flex items-center space-x-4">
+                        <div class="bg-emerald-500 text-slate-900 w-12 h-12 rounded-full flex items-center justify-center font-game text-xl">1</div>
+                        <div>
+                            <h4 class="font-bold text-lg text-emerald-400">第一關：日常的秩序 (Simple Present)</h4>
+                            <p class="text-xs text-slate-400">日常習慣、恆常規律的事實：every day, always, facts</p>
+                        </div>
+                    </div>
+                    <button onclick="startLevel(1)" class="mt-4 sm:mt-0 bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-bold py-2 px-6 rounded-xl border-b-4 border-emerald-700 transition active:border-b-0 active:translate-y-1">挑戰 GO</button>
+                </div>
+
+                <!-- Level Node 2 -->
+                <div id="node-2" class="flex flex-col sm:flex-row items-center sm:justify-between bg-slate-800/80 p-4 rounded-2xl border-2 border-indigo-500/30 opacity-50 relative">
+                    <div class="flex items-center space-x-4">
+                        <div class="bg-blue-500 text-slate-900 w-12 h-12 rounded-full flex items-center justify-center font-game text-xl">2</div>
+                        <div>
+                            <h4 class="font-bold text-lg text-blue-400">第二關：正在發生的混亂 (Present Cont.)</h4>
+                            <p class="text-xs text-slate-400">此時此刻正在發生的事：now, at the moment, look!</p>
+                        </div>
+                    </div>
+                    <button id="btn-level-2" disabled onclick="startLevel(2)" class="mt-4 sm:mt-0 bg-slate-600 text-slate-400 font-bold py-2 px-6 rounded-xl cursor-not-allowed">🔒 未解鎖</button>
+                </div>
+
+                <!-- Level Node 3 -->
+                <div id="node-3" class="flex flex-col sm:flex-row items-center sm:justify-between bg-slate-800/80 p-4 rounded-2xl border-2 border-indigo-500/30 opacity-50 relative">
+                    <div class="flex items-center space-x-4">
+                        <div class="bg-fuchsia-500 text-slate-900 w-12 h-12 rounded-full flex items-center justify-center font-game text-xl">3</div>
+                        <div>
+                            <h4 class="font-bold text-lg text-fuchsia-400">第三關：時空穿梭回到過去 (Simple Past)</h4>
+                            <p class="text-xs text-slate-400">在過去已經完成、不再發生的事：yesterday, last year, ago</p>
+                        </div>
+                    </div>
+                    <button id="btn-level-3" disabled onclick="startLevel(3)" class="mt-4 sm:mt-0 bg-slate-600 text-slate-400 font-bold py-2 px-6 rounded-xl cursor-not-allowed">🔒 未解鎖</button>
+                </div>
+
+                <!-- Level Node 4 -->
+                <div id="node-4" class="flex flex-col sm:flex-row items-center sm:justify-between bg-slate-800/80 p-4 rounded-2xl border-2 border-indigo-500/30 opacity-50 relative">
+                    <div class="flex items-center space-x-4">
+                        <div class="bg-amber-500 text-slate-900 w-12 h-12 rounded-full flex items-center justify-center font-game text-xl">4</div>
+                        <div>
+                            <h4 class="font-bold text-lg text-amber-400">第四關：經歷與成果 (Present Perfect)</h4>
+                            <p class="text-xs text-slate-400">以前發生的經歷，並影響到現在：already, yet, since, for</p>
+                        </div>
+                    </div>
+                    <button id="btn-level-4" disabled onclick="startLevel(4)" class="mt-4 sm:mt-0 bg-slate-600 text-slate-400 font-bold py-2 px-6 rounded-xl cursor-not-allowed">🔒 未解鎖</button>
+                </div>
+
+                <!-- Level Node 5 -->
+                <div id="node-5" class="flex flex-col sm:flex-row items-center sm:justify-between bg-gradient-to-r from-purple-900/60 to-pink-950/60 p-4 rounded-2xl border-2 border-pink-500/50 opacity-50 relative">
+                    <div class="flex items-center space-x-4">
+                        <div class="bg-gradient-to-r from-pink-500 to-amber-500 text-white w-12 h-12 rounded-full flex items-center justify-center font-game text-xl">5</div>
+                        <div>
+                            <h4 class="font-bold text-lg text-transparent bg-clip-text bg-gradient-to-r from-pink-400 to-amber-300">第五關：終極時空核心 (Mix Tenses)</h4>
+                            <p class="text-xs text-slate-300">混合挑戰！找出時間線上的關鍵線索，回復地球和平！</p>
+                        </div>
+                    </div>
+                    <button id="btn-level-5" disabled onclick="startLevel(5)" class="mt-4 sm:mt-0 bg-slate-600 text-slate-400 font-bold py-2 px-6 rounded-xl cursor-not-allowed">🔒 未解鎖</button>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ================= GAMEPLAY AREA ================= -->
+        <section id="screen-game" class="hidden w-full flex flex-col">
+            
+            <!-- Top Status Bar -->
+            <div class="flex items-center justify-between bg-slate-800/90 p-4 rounded-2xl mb-6 border border-slate-700 shadow-md">
+                <div class="flex items-center space-x-3">
+                    <span class="text-slate-400 font-bold">關卡:</span>
+                    <span id="game-level-badge" class="bg-indigo-600 text-white font-game px-3 py-1 rounded-xl text-sm">Level 1</span>
+                </div>
+                <!-- Hearts (Lives) -->
+                <div class="flex items-center space-x-2">
+                    <span class="text-slate-400 font-bold">生命值:</span>
+                    <div id="lives-container" class="flex space-x-1">
+                        <!-- Hearts generated dynamically -->
+                    </div>
+                </div>
+                <!-- Score -->
+                <div class="text-right">
+                    <span class="text-slate-400 font-bold">積分:</span>
+                    <span id="game-score" class="text-amber-400 font-game text-lg ml-1">0</span>
+                </div>
+            </div>
+
+            <!-- Main Question Card -->
+            <div id="question-card" class="bg-slate-800/60 border-2 border-indigo-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl relative">
+                
+                <!-- Character Hint Bubble -->
+                <div class="flex items-start space-x-4 mb-6">
+                    <!-- Little Tense Bot face -->
+                    <div class="bg-indigo-900 p-2 rounded-2xl border border-indigo-400 shrink-0">
+                        <svg class="w-10 h-10 text-cyan-400" viewBox="0 0 100 100">
+                            <rect x="20" y="20" width="60" height="60" rx="10" fill="#1e3a8a" stroke="#60a5fa" stroke-width="4"/>
+                            <circle cx="38" cy="45" r="6" fill="#22d3ee"/>
+                            <circle cx="62" cy="45" r="6" fill="#22d3ee"/>
+                            <path d="M 35 65 Q 50 72 65 65" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+                        </svg>
+                    </div>
+                    <!-- Cantonese explanation bubble to help weaker students -->
+                    <div class="bg-indigo-950/80 border border-indigo-500/30 rounded-2xl p-3 text-slate-200 text-sm flex-grow">
+                        <span class="font-bold text-amber-300">💡 Tense-Bot 提防線索：</span>
+                        <p id="tense-cantonese-hint" class="mt-1 font-medium">留意句子入面嘅關鍵時間詞（例如：every day, yesterday...）！</p>
+                    </div>
+                </div>
+
+                <!-- Progress inside level -->
+                <div class="w-full bg-slate-700 h-2 rounded-full mb-6 overflow-hidden">
+                    <div id="level-progress-bar" class="bg-gradient-to-r from-amber-400 to-pink-500 h-full transition-all duration-300" style="width: 20%"></div>
+                </div>
+
+                <!-- The Question Sentences -->
+                <div class="text-center py-4">
+                    <p id="sentence-prompt" class="text-2xl sm:text-3xl font-semibold mb-6 tracking-wide leading-relaxed">
+                        I <span class="border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold">_____</span> (walk) to school every day.
+                    </p>
+                    <p id="sentence-translation" class="text-sm text-slate-400 mb-8 italic">
+                        （我每天都走路去學校。）
+                    </p>
+                </div>
+
+                <!-- Options / Answers Grid -->
+                <div id="options-container" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Option buttons will be generated here dynamically -->
+                </div>
+                
+                <!-- Feedback Overlay (Popup within card for immediate reinforcement) -->
+                <div id="feedback-overlay" class="absolute inset-0 bg-slate-900/95 rounded-3xl flex flex-col items-center justify-center p-6 hidden z-10">
+                    <div id="feedback-icon" class="text-6xl mb-4">🎉</div>
+                    <h4 id="feedback-title" class="font-game text-3xl mb-2 text-emerald-400">答對了！</h4>
+                    <p id="feedback-explanation" class="text-slate-300 text-center max-w-md mb-6 leading-relaxed">
+                        非常好！"every day" 代表習慣，所以要用 Simple Present Tense!
+                    </p>
+                    <button id="btn-next-question" onclick="nextQuestion()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-game text-lg py-3 px-8 rounded-2xl border-b-4 border-indigo-950 shadow-lg active:border-b-0 active:translate-y-1 transition">
+                        下一題 NEXT ➔
+                    </button>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ================= OVERLAYS (LEVEL CLEAR & GAME OVER) ================= -->
+        <!-- Level Clear Modal -->
+        <section id="screen-clear" class="hidden w-full text-center py-8 flex flex-col items-center">
+            <div class="text-6xl mb-4 bounce-anim">🏆</div>
+            <h2 id="clear-level-title" class="text-4xl font-game text-amber-300 mb-2">第 1 關修復成功！</h2>
+            <p class="text-lg text-emerald-400 font-bold mb-6">時空核心已恢復正常 20%！</p>
+            
+            <!-- Stars Earned Animation -->
+            <div class="flex space-x-3 mb-8">
+                <span class="text-4xl filter drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]">⭐</span>
+                <span class="text-4xl filter drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]">⭐</span>
+                <span class="text-4xl filter drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]">⭐</span>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-3xl max-w-md mb-8">
+                <h4 class="font-bold text-lg mb-2 text-indigo-300">🎉 本關重點複習：</h4>
+                <p id="level-summary" class="text-slate-300 text-sm leading-relaxed text-left">
+                    做得好好！記住，Simple Present Tense 最主要用來表達習慣同大自然事實。主詞係 He / She / It 記得要加 's' / 'es' 啊！
+                </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row space-y-3 sm:space-y-0 sm:space-x-4">
+                <button onclick="goMap()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-8 rounded-2xl border-b-4 border-indigo-800 active:border-b-0 active:translate-y-1 transition shadow-lg">
+                    🗺️ 返回時空地圖
+                </button>
+                <button id="btn-next-level" onclick="startNextUnlockedLevel()" class="bg-gradient-to-r from-emerald-400 to-green-600 text-slate-900 font-game text-lg py-3 px-8 rounded-2xl border-b-4 border-emerald-800 active:border-b-0 active:translate-y-1 transition shadow-lg">
+                    進入下一關 NEXT 🚀
+                </button>
+            </div>
+        </section>
+
+        <!-- Game Over Modal -->
+        <section id="screen-gameover" class="hidden w-full text-center py-8 flex flex-col items-center">
+            <div class="text-6xl mb-4">💥</div>
+            <h2 class="text-4xl font-game text-red-500 mb-2">傳送失敗！時空核心過載！</h2>
+            <p class="text-lg text-slate-300 mb-8">唔好氣餒！吸取經驗，我地一齊再挑戰過！</p>
+
+            <div class="bg-slate-800/80 border border-red-500/30 p-6 rounded-3xl max-w-md mb-8">
+                <p class="text-slate-300 text-sm leading-relaxed mb-4">
+                    💡 **小貼士**：回答前可以先撳右上角嘅「💡 時態傳送秘笈」，入面有齊關鍵字同結構！
+                </p>
+            </div>
+
+            <div class="flex space-x-4">
+                <button onclick="goMap()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-8 rounded-2xl border-b-4 border-slate-900 active:border-b-0 active:translate-y-1 transition">
+                    🗺️ 返回地圖
+                </button>
+                <button id="btn-retry" onclick="retryCurrentLevel()" class="bg-gradient-to-r from-amber-400 to-amber-600 text-slate-900 font-game text-lg py-3 px-8 rounded-2xl border-b-4 border-amber-800 active:border-b-0 active:translate-y-1 transition shadow-lg">
+                    重新挑戰 RETRY 🔄
+                </button>
+            </div>
+        </section>
+
+        <!-- Game Victory Modal (Fully Beaten) -->
+        <section id="screen-victory" class="hidden w-full text-center py-8 flex flex-col items-center">
+            <div class="text-8xl mb-6 bounce-anim">👑</div>
+            <h2 class="text-4xl sm:text-5xl font-game text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-pink-500 to-cyan-400 mb-4">
+                時空秩序完全恢復！
+            </h2>
+            <p class="text-xl text-slate-200 mb-6">你成功拯救咗 Tense-Bot 同埋整個地球！簡直係時態大師！</p>
+            
+            <div class="bg-slate-800/90 border-2 border-amber-400 p-6 rounded-3xl max-w-lg mb-8 shadow-2xl">
+                <p class="text-amber-300 font-bold text-lg mb-2">🎉 恭喜你獲得「時空衛士」徽章！</p>
+                <p class="text-slate-300 text-sm leading-relaxed">
+                    你已經完全掌握咗 Simple Present, Present Continuous, Simple Past 同 Present Perfect 的用法。今次挑戰獲得嘅經驗，一定能幫到你黎緊英文考試獲取高分！Keep up the great work!
+                </p>
+            </div>
+
+            <button onclick="restartGame()" class="bg-gradient-to-r from-amber-400 to-pink-500 text-slate-900 font-game text-2xl px-12 py-5 rounded-3xl border-b-8 border-pink-700 shadow-xl transition active:border-b-0 active:translate-y-2">
+                重新探索時空 PLAY AGAIN 🔄
+            </button>
+        </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="p-4 bg-slate-950/80 text-center text-slate-500 text-xs border-t border-slate-900 mt-8">
+        <p>© 2026 Tense Time Adventurer. Designed for HK Secondary School Students.</p>
+    </footer>
+
+    <!-- ================= SIDE DRAWER: CHEAT SHEET ================= -->
+    <div id="cheat-sheet-drawer" class="fixed inset-y-0 right-0 w-full sm:w-112 bg-slate-900 border-l-4 border-indigo-500 z-50 shadow-2xl transform translate-x-full transition-transform duration-300 overflow-y-auto flex flex-col">
+        <!-- Drawer Header -->
+        <div class="p-4 bg-indigo-950 flex items-center justify-between border-b border-indigo-800">
+            <h3 class="font-game text-lg text-amber-300 flex items-center space-x-2">
+                <span>💡 時態傳送秘笈 (Cheat Sheet)</span>
+            </h3>
+            <button onclick="toggleCheatSheet()" class="bg-red-500/20 hover:bg-red-500/40 text-red-400 p-1.5 rounded-lg transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <!-- Drawer Content -->
+        <div class="p-6 space-y-6 flex-grow text-sm">
+            <p class="text-slate-400 font-bold -mt-2">英文有 4 個最常用嘅時態，一齊來溫習！</p>
+
+            <!-- Tense 1: Simple Present -->
+            <div class="bg-emerald-950/40 border border-emerald-500/40 p-4 rounded-2xl">
+                <span class="bg-emerald-500 text-slate-900 text-xs font-black px-2 py-0.5 rounded-full">1. Simple Present Tense</span>
+                <h4 class="font-bold text-emerald-300 mt-2">日常規律、事實 (Habits & Facts)</h4>
+                <ul class="list-disc list-inside mt-2 text-slate-300 space-y-1">
+                    <li>💡 <strong class="text-white">關鍵字：</strong> every day, always, usually, often, sometimes</li>
+                    <li>👉 <strong class="text-white">公式：</strong> <span class="bg-slate-800 px-1.5 rounded text-emerald-300 font-mono">Verb</span> / <span class="bg-slate-800 px-1.5 rounded text-emerald-300 font-mono">Verb + s/es</span> (如果主詞係 He/She/It)</li>
+                    <li>📝 <strong class="text-white">例句：</strong> She <span class="underline text-emerald-400">goes</span> to school every day.</li>
+                </ul>
+            </div>
+
+            <!-- Tense 2: Present Continuous -->
+            <div class="bg-blue-950/40 border border-blue-500/40 p-4 rounded-2xl">
+                <span class="bg-blue-500 text-slate-900 text-xs font-black px-2 py-0.5 rounded-full">2. Present Continuous Tense</span>
+                <h4 class="font-bold text-blue-300 mt-2">現在正在發生 (Actions Now)</h4>
+                <ul class="list-disc list-inside mt-2 text-slate-300 space-y-1">
+                    <li>💡 <strong class="text-white">關鍵字：</strong> now, at the moment, Look!, Listen!</li>
+                    <li>👉 <strong class="text-white">公式：</strong> <span class="bg-slate-800 px-1.5 rounded text-blue-300 font-mono">is / am / are + V-ing</span></li>
+                    <li>📝 <strong class="text-white">例句：</strong> They <span class="underline text-blue-400">are playing</span> football now.</li>
+                </ul>
+            </div>
+
+            <!-- Tense 3: Simple Past -->
+            <div class="bg-fuchsia-950/40 border border-fuchsia-500/40 p-4 rounded-2xl">
+                <span class="bg-fuchsia-500 text-slate-900 text-xs font-black px-2 py-0.5 rounded-full">3. Simple Past Tense</span>
+                <h4 class="font-bold text-fuchsia-300 mt-2">過去已完成的事 (Past Events)</h4>
+                <ul class="list-disc list-inside mt-2 text-slate-300 space-y-1">
+                    <li>💡 <strong class="text-white">關鍵字：</strong> yesterday, last week, 2 days ago, in 2024</li>
+                    <li>👉 <strong class="text-white">公式：</strong> <span class="bg-slate-800 px-1.5 rounded text-fuchsia-300 font-mono">Verb-ed</span> (或不規則變形，如 go ➔ went)</li>
+                    <li>📝 <strong class="text-white">例句：</strong> I <span class="underline text-fuchsia-400">watched</span> a movie yesterday.</li>
+                </ul>
+            </div>
+
+            <!-- Tense 4: Present Perfect -->
+            <div class="bg-amber-950/40 border border-amber-500/40 p-4 rounded-2xl">
+                <span class="bg-amber-500 text-slate-900 text-xs font-black px-2 py-0.5 rounded-full">4. Present Perfect Tense</span>
+                <h4 class="font-bold text-amber-300 mt-2">經歷、對現在有影響 (Experiences)</h4>
+                <ul class="list-disc list-inside mt-2 text-slate-300 space-y-1">
+                    <li>💡 <strong class="text-white">關鍵字：</strong> already, yet, ever, never, since, for</li>
+                    <li>👉 <strong class="text-white">公式：</strong> <span class="bg-slate-800 px-1.5 rounded text-amber-300 font-mono">have / has + Past Participle (V3)</span></li>
+                    <li>📝 <strong class="text-white">例句：</strong> He <span class="underline text-amber-400">has already eaten</span> lunch.</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="p-4 bg-slate-950 border-t border-slate-800">
+            <button onclick="toggleCheatSheet()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-xl text-center">
+                我明白啦，返去挑戰！ ➔
+            </button>
+        </div>
+    </div>
+
+
+    <!-- ================= GAME LOGIC & DATABASE ================= -->
+    <script>
+        // Game State Database
+        const gameLevels = {
+            1: {
+                title: "第一關：日常的秩序 (Simple Present)",
+                tense: "Simple Present",
+                summary: "做得好好！記住，Simple Present Tense 最主要用來表達習慣同大自然事實。主詞係 He / She / It 記得要加 's' / 'es'，其餘用原形動詞！",
+                questions: [
+                    {
+                        sentence: "Tony <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (go) to tutoring class every Saturday.",
+                        translation: "（Tony 每個星期六都去補習班。）",
+                        cantoneseHint: "看到「every Saturday」是日常習慣！Tony 是「He」，動詞要點變呢？",
+                        options: ["go", "goes", "is going", "went"],
+                        correct: 1,
+                        explanation: "「every Saturday」指常規習慣。Tony 是單數 (He)，所以動詞 go 要加上 es 變成 goes！"
+                    },
+                    {
+                        sentence: "Water <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (boil) at 100 degrees Celsius.",
+                        translation: "（水在攝氏 100 度沸騰。）",
+                        cantoneseHint: "這是大自然不變的真理（事實 Fact）！用哪一種時態呢？",
+                        options: ["boils", "boil", "is boiling", "has boiled"],
+                        correct: 0,
+                        explanation: "科學事實用 Simple Present Tense。Water 是不可數名詞（視為單數），所以 boil 要加 s 變成 boils。"
+                    },
+                    {
+                        sentence: "We always <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (eat) dim sum with our grandparents.",
+                        translation: "（我們總是和祖父母一起吃點心。）",
+                        cantoneseHint: "留意「always」，是習慣的頻率副詞！主語是 We（我們），動詞要加 s 嗎？",
+                        options: ["eats", "eat", "are eating", "ate"],
+                        correct: 1,
+                        explanation: "「always」代表頻率 habits。主語是 We (眾數)，所以動詞 eat 保持原形。"
+                    },
+                    {
+                        sentence: "My cat usually <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (sleep) on the sofa.",
+                        translation: "（我的貓通常在沙發上睡覺。）",
+                        cantoneseHint: "「usually」是通常。My cat 是單數 (It)，動詞 sleep 要怎麼做？",
+                        options: ["sleeps", "sleep", "is sleeping", "slept"],
+                        correct: 0,
+                        explanation: "「usually」表示日常習慣。My cat 是一隻（單數），所以 sleep 要加 s 變成 sleeps！"
+                    },
+                    {
+                        sentence: "They <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (not like) studying late at night.",
+                        translation: "（他們不喜歡熬夜讀書。）",
+                        cantoneseHint: "Simple Present 否定句！They 用 don't 還是 doesn't？後面的動詞要變嗎？",
+                        options: ["not like", "doesn't like", "don't like", "didn't like"],
+                        correct: 2,
+                        explanation: "表示事實用 Simple Present。主語 They 是複數，否定句要用 don't + 原形動詞 like！"
+                    }
+                ]
+            },
+            2: {
+                title: "第二關：正在發生的混亂 (Present Continuous)",
+                tense: "Present Continuous",
+                summary: "太犀利了！Present Continuous Tense 是代表「此時此刻正在發生」的事。公式是 is/am/are + V-ing。千萬不要漏了 be 動詞 (is/am/are) 啊！",
+                questions: [
+                    {
+                        sentence: "Look! The students <span class='border-b-4 border-dashed border-blue-400 text-blue-300 px-4 py-1 font-bold'>_____</span> (take) selfies near the harbor.",
+                        translation: "（看！學生們正在海港附近自拍。）",
+                        cantoneseHint: "看到「Look!」代表事情正在發生！主語「students」是眾數，配合哪個 be 動詞呢？",
+                        options: ["take", "is taking", "are taking", "are take"],
+                        correct: 2,
+                        explanation: "「Look!」是強烈的 Present Continuous 線索。Students 是複數，所以要用 are + taking。"
+                    },
+                    {
+                        sentence: "Listen! Miss Chan <span class='border-b-4 border-dashed border-blue-400 text-blue-300 px-4 py-1 font-bold'>_____</span> (sing) a song in the music room.",
+                        translation: "（聽！陳老師正在音樂室唱歌。）",
+                        cantoneseHint: "「Listen!」表示聽！這件事現在正在發生。Miss Chan 是單數 (She)。",
+                        options: ["sings", "is singing", "are singing", "singing"],
+                        correct: 1,
+                        explanation: "「Listen!」代表正在發生。Miss Chan 只有一位，所以配合 is + singing。"
+                    },
+                    {
+                        sentence: "Hurry up! We <span class='border-b-4 border-dashed border-blue-400 text-blue-300 px-4 py-1 font-bold'>_____</span> (wait) for you at the MTR station.",
+                        translation: "（快點！我們正在地鐵站等你。）",
+                        cantoneseHint: "「Hurry up!」隱含現在正在等你。We 的後面配合哪一個 be 動詞？",
+                        options: ["are waiting", "is waiting", "wait", "waited"],
+                        correct: 0,
+                        explanation: "緊急呼籲表示當下情況。We 的 be 動詞是 are，再加 waiting。"
+                    },
+                    {
+                        sentence: "Why <span class='border-b-4 border-dashed border-blue-400 text-blue-300 px-4 py-1 font-bold'>_____</span> you <span class='border-b-4 border-dashed border-blue-400 text-blue-300 px-4 py-1 font-bold'>_____</span> (cry) at the moment?",
+                        translation: "（你現在為什麼在哭？）",
+                        cantoneseHint: "「at the moment」即是現在 (now)。問句形式，you 配哪個 am/is/are 呢？",
+                        options: ["do, cry", "are, crying", "is, crying", "have, cried"],
+                        correct: 1,
+                        explanation: "「at the moment」即「現在」。You 的問句結構是 Are you + V-ing，所以是 Are ... crying。"
+                    },
+                    {
+                        sentence: "I <span class='border-b-4 border-dashed border-blue-400 text-blue-300 px-4 py-1 font-bold'>_____</span> (not play) games right now. I am studying.",
+                        translation: "（我現在沒有在玩遊戲。我正在溫書。）",
+                        cantoneseHint: "「right now」是現在。I 的否定形式要加上 not，記得配對合適的 be 動詞！",
+                        options: ["don't play", "am not playing", "isn't playing", "not playing"],
+                        correct: 1,
+                        explanation: "「right now」表示現在。I 的 be 動詞是 am，否定就是 am not + V-ing (playing)。"
+                    }
+                ]
+            },
+            3: {
+                title: "第三關：時空穿梭回到過去 (Simple Past)",
+                tense: "Simple Past",
+                summary: "成功修復過去的時間線！Simple Past Tense 指過去發生並已完成的事。要注意動詞的「過去式（ed 或不規則變形）」，例如 write ➔ wrote, buy ➔ bought！",
+                questions: [
+                    {
+                        sentence: "Yesterday, my family <span class='border-b-4 border-dashed border-fuchsia-400 text-fuchsia-300 px-4 py-1 font-bold'>_____</span> (eat) hotpot in Mong Kok.",
+                        translation: "（昨天，我們一家在旺角食火鍋。）",
+                        cantoneseHint: "「Yesterday」即是昨天！eat 的過去式 (Past Tense) 是不規則變形，你記得是什麼嗎？",
+                        options: ["eat", "eats", "eated", "ate"],
+                        correct: 3,
+                        explanation: "「Yesterday」表示過去。eat 的不規則過去式是 ate，沒有 eated 這個字喔！"
+                    },
+                    {
+                        sentence: "Two years ago, we <span class='border-b-4 border-dashed border-fuchsia-400 text-fuchsia-300 px-4 py-1 font-bold'>_____</span> (visit) Ocean Park.",
+                        translation: "（兩年前，我們去過海洋公園。）",
+                        cantoneseHint: "「ago」代表多久以前，是過去。visit 是一般動詞，過去式直接加什麼尾？",
+                        options: ["visit", "visited", "are visiting", "have visited"],
+                        correct: 1,
+                        explanation: "「Two years ago」是過去式。visit 是規則動詞，直接加 -ed 變成 visited。"
+                    },
+                    {
+                        sentence: "My brother <span class='border-b-4 border-dashed border-fuchsia-400 text-fuchsia-300 px-4 py-1 font-bold'>_____</span> (buy) a new smartphone last night.",
+                        translation: "（我哥哥昨晚買了一部新手機。）",
+                        cantoneseHint: "「last night」昨晚。buy 買，它的不規則過去式是哪一個呢？（特別容易串錯字！）",
+                        options: ["buyed", "buys", "bought", "bringing"],
+                        correct: 2,
+                        explanation: "「last night」昨晚。buy 的過去式是不規則的 bought。"
+                    },
+                    {
+                        sentence: "Did you <span class='border-b-4 border-dashed border-fuchsia-400 text-fuchsia-300 px-4 py-1 font-bold'>_____</span> (finish) your English homework just now?",
+                        translation: "（你剛才完成英文功課了嗎？）",
+                        cantoneseHint: "「just now」是剛才。注意！這句有助動詞「Did」開頭，助動詞後面要用什麼動詞？",
+                        options: ["finish", "finished", "finishing", "finishes"],
+                        correct: 0,
+                        explanation: "雖然「just now」是過去，但問句前面有了助動詞「Did」，Did 後面的動詞必須回復**原形** (finish)！這是中學考試最常見的陷阱！"
+                    },
+                    {
+                        sentence: "I <span class='border-b-4 border-dashed border-fuchsia-400 text-fuchsia-300 px-4 py-1 font-bold'>_____</span> (not watch) the movie last weekend.",
+                        translation: "（我上週末沒有看那部電影。）",
+                        cantoneseHint: "過去式的否定句！用 didn't 還是 don't？後面的動詞要怎麼變？",
+                        options: ["didn't watch", "don't watch", "didn't watched", "not watched"],
+                        correct: 0,
+                        explanation: "過去式否定要用 didn't + **原形動詞** watch。所以是 didn't watch。"
+                    }
+                ]
+            },
+            4: {
+                title: "第四關：經歷與成果 (Present Perfect)",
+                tense: "Present Perfect",
+                summary: "太完美了！Present Perfect 專門講一些經歷（試過/未試過）或者影響到現在的事情。公式是 have/has + V3 (Past Participle)。記住 She/He/It 用 has 喔！",
+                questions: [
+                    {
+                        sentence: "I <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> already <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (see) the famous giant panda in Ocean Park.",
+                        translation: "（我已經看過海洋公園那隻著名的大熊貓了。）",
+                        cantoneseHint: "見到「already（已經）」，要用 Present Perfect。I 配合 have 還是 has？see 的 V3 (Past Participle) 是什麼？",
+                        options: ["has, seen", "have, seen", "have, saw", "am, seeing"],
+                        correct: 1,
+                        explanation: "「already」是 Present Perfect 的重要線索。I 配 have，see 的 V3 變化是 see - saw - seen。"
+                    },
+                    {
+                        sentence: "Mr. Wong <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (live) in Sha Tin since 2015.",
+                        translation: "（黃先生自 2015 年起就住在沙田。）",
+                        cantoneseHint: "「since 2015」指自2015年持續到現在。Mr. Wong 是單數 (He)，要用 have 還是 has？",
+                        options: ["has lived", "have lived", "lived", "lives"],
+                        correct: 0,
+                        explanation: "「since」是 Present Perfect 的經典指標。Mr. Wong 是單數 (He)，用 has + lived。"
+                    },
+                    {
+                        sentence: "They <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (not finish) their dinner yet.",
+                        translation: "（他們還沒有吃完晚飯。）",
+                        cantoneseHint: "見到句子尾部的「yet（還沒）」，代表與現在有關。They 是眾數，配合 have not 還是 has not 呢？",
+                        options: ["didn't finish", "hasn't finished", "haven't finished", "haven't finish"],
+                        correct: 2,
+                        explanation: "「yet」多用於 Present Perfect 否定句或疑問句。They 配合 haven't + V3 (finished)。"
+                    },
+                    {
+                        sentence: "Have you ever <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (be) to Disneyland?",
+                        translation: "（你曾去過迪士尼樂園嗎？）",
+                        cantoneseHint: "問你至今有沒有這個經驗。be 的 V3 (Past Participle) 是什麼呢？",
+                        options: ["was", "been", "go", "gone"],
+                        correct: 1,
+                        explanation: "Have you ever...（你曾經試過...嗎）後方要接 V3。be 動詞的 V3 是 been。"
+                    },
+                    {
+                        sentence: "She <span class='border-b-4 border-dashed border-amber-400 text-amber-300 px-4 py-1 font-bold'>_____</span> (lose) her key, so she cannot open the door now.",
+                        translation: "（她不見了鎖匙，所以她現在開不到門。）",
+                        cantoneseHint: "過去不見了鎖匙（動作在過去），但影響到現在（開不到門），所以用 Present Perfect！",
+                        options: ["lost", "has lost", "have lost", "loses"],
+                        correct: 1,
+                        explanation: "當過去的事對現在有顯著影響（開不到門），用 Present Perfect 最合適！She 配 has + V3 (lost)。"
+                    }
+                ]
+            },
+            5: {
+                title: "第五關：終極時空核心 (Mix Tenses 大混戰)",
+                tense: "Mix Tenses",
+                summary: "你太厲害了！你已經完全克服了所有的難關，時空裂縫已經被你完美地修復。你真的非常棒！",
+                questions: [
+                    {
+                        sentence: "We <span class='border-b-4 border-dashed border-pink-400 text-pink-300 px-4 py-1 font-bold'>_____</span> (watch) a fantastic movie last night.",
+                        translation: "（我們昨晚看了一部精彩的電影。）",
+                        cantoneseHint: "【時態大混戰！】「last night（昨晚）」，是過去的事！",
+                        options: ["watch", "are watching", "watched", "have watched"],
+                        correct: 2,
+                        explanation: "「last night」是過去的具體時間點，要用 Simple Past Tense (watched)。"
+                    },
+                    {
+                        sentence: "He usually <span class='border-b-4 border-dashed border-pink-400 text-pink-300 px-4 py-1 font-bold'>_____</span> (do) his homework in the library.",
+                        translation: "（他通常在圖書館做功課。）",
+                        cantoneseHint: "【時態大混戰！】「usually」是通常。主詞 He 係單數！",
+                        options: ["do", "does", "is doing", "has done"],
+                        correct: 1,
+                        explanation: "「usually」代表習慣事實（Simple Present）。He 是單數，do 要變成 does！"
+                    },
+                    {
+                        sentence: "Listen! Someone <span class='border-b-4 border-dashed border-pink-400 text-pink-300 px-4 py-1 font-bold'>_____</span> (knock) on the front door.",
+                        translation: "（聽！有人正在敲大門。）",
+                        cantoneseHint: "【時態大混戰！】「Listen!」代表動作此時此刻正在發生！",
+                        options: ["knocks", "knocked", "is knocking", "has knocked"],
+                        correct: 2,
+                        explanation: "「Listen!」暗示當下，所以使用 Present Continuous (is knocking)。Someone（某人）視為單數。"
+                    },
+                    {
+                        sentence: "I <span class='border-b-4 border-dashed border-pink-400 text-pink-300 px-4 py-1 font-bold'>_____</span> (know) my best friend for five years.",
+                        translation: "（我認識我最好的朋友已有五年了。）",
+                        cantoneseHint: "【時態大混戰！】「for five years」表達從過去持續到現在的狀態，而且現在依然認識！",
+                        options: ["know", "knew", "am knowing", "have known"],
+                        correct: 3,
+                        explanation: "「for + 一段時間」表示持續，要用 Present Perfect (have + V3 known)。"
+                    },
+                    {
+                        sentence: "We <span class='border-b-4 border-dashed border-pink-400 text-pink-300 px-4 py-1 font-bold'>_____</span> (go) to Disneyland next week.",
+                        sentence: "They already <span class='border-b-4 border-dashed border-pink-400 text-pink-300 px-4 py-1 font-bold'>_____</span> (leave) the party.",
+                        translation: "（他們已經離開了派對。）",
+                        cantoneseHint: "【時態大混戰最後一題！】看到關鍵詞「already（已經）」，代表哪個時態？",
+                        options: ["left", "have left", "has left", "are leaving"],
+                        correct: 1,
+                        explanation: "「already」是 Present Perfect。They 配合 have + left (leave 的 V3)。"
+                    }
+                ]
+            }
+        };
+
+        // Game State Variables
+        let currentLevel = 1;
+        let currentQuestionIdx = 0;
+        let score = 0;
+        let lives = 3;
+        let unlockedLevels = [1]; // level 1 is unlocked initially
+
+        // DOM elements
+        const screenStart = document.getElementById('screen-start');
+        const screenMap = document.getElementById('screen-map');
+        const screenGame = document.getElementById('screen-game');
+        const screenClear = document.getElementById('screen-clear');
+        const screenGameOver = document.getElementById('screen-gameover');
+        const screenVictory = document.getElementById('screen-victory');
+
+        const navHome = document.getElementById('nav-home');
+        const drawer = document.getElementById('cheat-sheet-drawer');
+
+        // Navigation Functions
+        function showScreen(screen) {
+            // Hide all screens
+            [screenStart, screenMap, screenGame, screenClear, screenGameOver, screenVictory].forEach(s => s.classList.add('hidden'));
+            // Show the target screen
+            screen.classList.remove('hidden');
+
+            // Show home button in header except on the very start screen
+            if (screen === screenStart) {
+                navHome.classList.add('hidden');
+            } else {
+                navHome.classList.remove('hidden');
+            }
+        }
+
+        function goHome() {
+            playSound('click');
+            showScreen(screenStart);
+        }
+
+        function goMap() {
+            playSound('click');
+            updateMapUI();
+            showScreen(screenMap);
+        }
+
+        // Initialize/Restart Game
+        function startGame() {
+            playSound('click');
+            unlockedLevels = [1];
+            score = 0;
+            updateMapUI();
+            showScreen(screenMap);
+        }
+
+        function restartGame() {
+            playSound('click');
+            startGame();
+        }
+
+        // Update Map screen based on unlocked levels
+        function updateMapUI() {
+            for (let lvl = 1; lvl <= 5; lvl++) {
+                const node = document.getElementById(`node-${lvl}`);
+                const btn = document.getElementById(`btn-level-${lvl}`);
+
+                if (unlockedLevels.includes(lvl)) {
+                    // Unlock styles
+                    node.classList.remove('opacity-50');
+                    if (lvl === 1) {
+                        node.className = "flex flex-col sm:flex-row items-center sm:justify-between bg-emerald-950/40 p-4 rounded-2xl border-2 border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.2)] relative";
+                    } else if (lvl === 2) {
+                        node.className = "flex flex-col sm:flex-row items-center sm:justify-between bg-blue-950/40 p-4 rounded-2xl border-2 border-blue-500 shadow-[0_0_15px_rgba(59,130,246,0.2)] relative";
+                    } else if (lvl === 3) {
+                        node.className = "flex flex-col sm:flex-row items-center sm:justify-between bg-fuchsia-950/40 p-4 rounded-2xl border-2 border-fuchsia-500 shadow-[0_0_15px_rgba(217,70,239,0.2)] relative";
+                    } else if (lvl === 4) {
+                        node.className = "flex flex-col sm:flex-row items-center sm:justify-between bg-amber-950/40 p-4 rounded-2xl border-2 border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.2)] relative";
+                    } else if (lvl === 5) {
+                        node.className = "flex flex-col sm:flex-row items-center sm:justify-between bg-gradient-to-r from-purple-900/60 to-pink-950/60 p-4 rounded-2xl border-2 border-pink-500 shadow-[0_0_15px_rgba(236,72,153,0.3)] relative";
+                    }
+
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.className = "mt-4 sm:mt-0 bg-amber-400 hover:bg-amber-300 text-slate-900 font-game font-bold py-2 px-6 rounded-xl border-b-4 border-amber-600 transition active:border-b-0 active:translate-y-1";
+                        btn.innerHTML = "進入挑戰 ➔";
+                    }
+                } else {
+                    // Lock styles
+                    node.classList.add('opacity-50');
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.className = "mt-4 sm:mt-0 bg-slate-700 text-slate-400 font-bold py-2 px-6 rounded-xl cursor-not-allowed";
+                        btn.innerHTML = "🔒 鎖定中";
+                    }
+                }
+            }
+        }
+
+        // Drawer Toggle (Cheat Sheet)
+        function toggleCheatSheet() {
+            playSound('click');
+            if (drawer.classList.contains('translate-x-full')) {
+                drawer.classList.remove('translate-x-full');
+            } else {
+                drawer.classList.add('translate-x-full');
+            }
+        }
+
+        // Start gameplay of a specific level
+        function startLevel(lvlNum) {
+            playSound('click');
+            currentLevel = lvlNum;
+            currentQuestionIdx = 0;
+            lives = 3;
+            
+            // Set level specific design
+            const badge = document.getElementById('game-level-badge');
+            badge.innerText = `Level ${lvlNum}`;
+            
+            // Colorful theme for level indicator
+            if (lvlNum === 1) badge.className = "bg-emerald-500 text-slate-900 font-game px-3 py-1 rounded-xl text-sm";
+            if (lvlNum === 2) badge.className = "bg-blue-500 text-slate-900 font-game px-3 py-1 rounded-xl text-sm";
+            if (lvlNum === 3) badge.className = "bg-fuchsia-500 text-slate-900 font-game px-3 py-1 rounded-xl text-sm";
+            if (lvlNum === 4) badge.className = "bg-amber-500 text-slate-900 font-game px-3 py-1 rounded-xl text-sm";
+            if (lvlNum === 5) badge.className = "bg-gradient-to-r from-pink-500 to-amber-500 text-white font-game px-3 py-1 rounded-xl text-sm";
+
+            updateLivesUI();
+            updateScoreUI();
+            loadQuestion();
+            showScreen(screenGame);
+        }
+
+        // Render remaining hearts
+        function updateLivesUI() {
+            const container = document.getElementById('lives-container');
+            container.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const heart = document.createElement('span');
+                heart.className = `text-xl transition-transform duration-300 ${i < lives ? 'text-red-500 scale-100' : 'text-slate-600 scale-90'}`;
+                heart.innerHTML = i < lives ? '❤️' : '🖤';
+                container.appendChild(heart);
+            }
+        }
+
+        function updateScoreUI() {
+            document.getElementById('game-score').innerText = score;
+        }
+
+        // Load question data to UI
+        function loadQuestion() {
+            const levelData = gameLevels[currentLevel];
+            const qData = levelData.questions[currentQuestionIdx];
+
+            // Hide feedback overlay
+            document.getElementById('feedback-overlay').classList.add('hidden');
+
+            // Set progress bar
+            const percent = ((currentQuestionIdx) / levelData.questions.length) * 100;
+            document.getElementById('level-progress-bar').style.width = `${percent}%`;
+
+            // Set text & questions
+            document.getElementById('tense-cantonese-hint').innerText = qData.cantoneseHint;
+            document.getElementById('sentence-prompt').innerHTML = qData.sentence;
+            document.getElementById('sentence-translation').innerText = qData.translation;
+
+            // Render options
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = '';
+            
+            qData.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full bg-slate-700/80 hover:bg-indigo-900 border-2 border-indigo-400/40 hover:border-indigo-400 p-4 rounded-2xl text-left font-bold text-lg transition-all duration-150 transform hover:-translate-y-0.5 active:translate-y-0 text-slate-100 flex items-center justify-between";
+                btn.onclick = () => checkAnswer(idx, btn);
+                btn.innerHTML = `
+                    <span>${opt}</span>
+                    <span class="text-xs bg-slate-600 px-2 py-1 rounded text-slate-300 font-normal">選項 ${idx + 1}</span>
+                `;
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        // Verify if option clicked is correct
+        function checkAnswer(selectedIdx, clickedButton) {
+            const levelData = gameLevels[currentLevel];
+            const qData = levelData.questions[currentQuestionIdx];
+            const overlay = document.getElementById('feedback-overlay');
+            const title = document.getElementById('feedback-title');
+            const explanation = document.getElementById('feedback-explanation');
+            const icon = document.getElementById('feedback-icon');
+            const card = document.getElementById('question-card');
+
+            if (selectedIdx === qData.correct) {
+                // Correct
+                playSound('correct');
+                score += 100;
+                updateScoreUI();
+
+                icon.innerHTML = '🎉';
+                title.className = "font-game text-3xl mb-2 text-emerald-400";
+                title.innerText = "答對啦！超醒目！";
+                explanation.innerText = qData.explanation;
+                overlay.classList.remove('hidden');
+
+                // Animate correct button briefly
+                clickedButton.classList.remove('bg-slate-700/80', 'border-indigo-400/40');
+                clickedButton.classList.add('bg-emerald-500/30', 'border-emerald-400', 'text-emerald-300');
+            } else {
+                // Wrong
+                playSound('wrong');
+                lives--;
+                updateLivesUI();
+
+                // Shake animation on the question card
+                card.classList.add('shake-anim');
+                setTimeout(() => card.classList.remove('shake-anim'), 300);
+
+                // Highlight the wrong button temporarily red
+                clickedButton.classList.remove('bg-slate-700/80', 'border-indigo-400/40');
+                clickedButton.classList.add('bg-red-500/30', 'border-red-500', 'text-red-300');
+
+                if (lives <= 0) {
+                    // Game Over
+                    setTimeout(() => {
+                        playSound('gameover');
+                        showScreen(screenGameOver);
+                    }, 800);
+                } else {
+                    // Show error feedback overlay so they learn
+                    icon.innerHTML = '😢';
+                    title.className = "font-game text-3xl mb-2 text-red-400";
+                    title.innerText = "差少少！吸取經驗！";
+                    explanation.innerHTML = `
+                        <p class='mb-2 text-rose-300 font-bold'>正確答案是：<span class='bg-slate-800 text-yellow-300 px-2 py-0.5 rounded'>${qData.options[qData.correct]}</span></p>
+                        <p>${qData.explanation}</p>
+                    `;
+                    overlay.classList.remove('hidden');
+                }
+            }
+        }
+
+        // Go to next question or clear level
+        function nextQuestion() {
+            playSound('click');
+            const levelData = gameLevels[currentLevel];
+            currentQuestionIdx++;
+
+            if (currentQuestionIdx >= levelData.questions.length) {
+                // Level Clear!
+                playSound('victory');
+                
+                // Unlock next level in array
+                const nextLvl = currentLevel + 1;
+                if (nextLvl <= 5 && !unlockedLevels.includes(nextLvl)) {
+                    unlockedLevels.push(nextLvl);
+                }
+
+                // Show Level Clear overlay
+                document.getElementById('clear-level-title').innerText = `第 ${currentLevel} 關修復成功！`;
+                document.getElementById('level-summary').innerText = levelData.summary;
+
+                const btnNextLvl = document.getElementById('btn-next-level');
+                if (currentLevel === 5) {
+                    // Beat the final mix level
+                    showScreen(screenVictory);
+                } else {
+                    btnNextLvl.innerHTML = `進入第 ${nextLvl} 關 NEXT 🚀`;
+                    showScreen(screenClear);
+                }
+            } else {
+                loadQuestion();
+            }
+        }
+
+        // Action when clearing a level to proceed directly to next
+        function startNextUnlockedLevel() {
+            const nextLvl = currentLevel + 1;
+            if (nextLvl <= 5) {
+                startLevel(nextLvl);
+            } else {
+                goMap();
+            }
+        }
+
+        // Retry current level
+        function retryCurrentLevel() {
+            startLevel(currentLevel);
+        }
+    </script>
+</body>
+</html>
